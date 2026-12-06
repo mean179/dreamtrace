@@ -33,6 +33,30 @@ function textOfMessage(message) {
     .trim()
 }
 
+function isHumanUserMessage(message) {
+  if (message?.role !== 'user') return false
+  if (message?.source?.kind !== 'user') return false
+  const text = textOfMessage(message)
+  if (!text) return false
+  if (text.startsWith('<project-memory>') || text.startsWith('<system-reminder>')) return false
+  return true
+}
+
+function normalizeEvidenceText(value) {
+  return String(value || '')
+    .replace(/\r\n?/g, '\n')
+    .replace(/[“”„‟「」『』"]/g, '')
+    .replace(/[`*_~]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function quoteIsFromUser(quote, userTexts) {
+  const needle = normalizeEvidenceText(quote).replace(/^[…\s.]+|[…\s.]+$/g, '').trim()
+  if (needle.length < 2) return false
+  return userTexts.some(text => normalizeEvidenceText(text).includes(needle))
+}
+
 function tool(name, description, properties, required, execute) {
   return {
     name,
@@ -208,19 +232,19 @@ async function captureAgentInner(ctx, agent) {
   const project = await projectForAgent(ctx, agent)
   if (!project) return
   const messages = (agent.session?.deriveMessages?.() || [])
-    .filter(message => message?.role === 'user' || message?.role === 'assistant')
-    .filter(message => message?.source?.kind !== 'echo-memory')
-    .filter(message => !textOfMessage(message).startsWith('<project-memory>'))
+    .filter(isHumanUserMessage)
     .slice(-30)
   const seen = new Set(await seenMessages(project))
   const fresh = messages.filter(message => message?.id && !seen.has(message.id) && textOfMessage(message))
   if (fresh.length < 2) return
-  const transcript = fresh.map(message => `[${message.role}] ${textOfMessage(message)}`).join('\n\n').slice(0, 12000)
+  const userTexts = fresh.map(textOfMessage)
+  const transcript = fresh.map((message, index) => `[user ${index + 1}] ${textOfMessage(message)}`).join('\n\n').slice(0, 12000)
   if (!transcript.trim()) return
   try {
     const extracted = await extractMemories(ctx, project.meta?.title || project.canonical, transcript, AbortSignal.timeout(120000))
+    const supported = extracted.filter(item => quoteIsFromUser(item.quote, userTexts))
     const existing = await listItems(project)
-    for (const item of extracted) {
+    for (const item of supported) {
       const same = existing.find(entry => entry.category === item.category && entry.title === item.title)
       await saveMemoryItem(project, {
         id: same?.id,
@@ -235,7 +259,8 @@ async function captureAgentInner(ctx, agent) {
     await markSeen(project, fresh.map(message => message.id))
     await writeJson(join(stateDir(project.canonical), 'capture.json'), {
       lastCaptureAt: nowIso(),
-      lastCount: extracted.length,
+      lastCount: supported.length,
+      droppedUnsupported: extracted.length - supported.length,
     })
   } catch (error) {
     ctx.logger?.warn?.(`[echo] 自动记忆抽取失败：${error?.message || error}`)

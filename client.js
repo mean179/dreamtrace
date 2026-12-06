@@ -108,19 +108,36 @@ window.__ModuleLoader__.load({
       const { data, reload, setError, setNotice, busy, setBusy } = state
       const [workspace, setWorkspace] = useState('')
       const [zhihuId, setZhihuId] = useState('')
+      const [zhihuIdHydrated, setZhihuIdHydrated] = useState(false)
       const [draft, setDraft] = useState('')
       const [selected, setSelected] = useState([])
       useEffect(() => {
         if (!workspace && data?.workspaces?.length) setWorkspace(data.workspaces[0].path)
       }, [data, workspace])
+      useEffect(() => {
+        if (zhihuIdHydrated || !data) return
+        setZhihuId(String(data.settings?.zhihuId || ''))
+        setZhihuIdHydrated(true)
+      }, [data, zhihuIdHydrated])
+      const persistZhihuId = async value => {
+        const next = String(value || '').trim()
+        if (next === String(data?.settings?.zhihuId || '')) return
+        try {
+          await api('save-settings', { patch: { zhihuId: next } })
+          await reload()
+        } catch {
+          // 自动保存失败不阻塞生成；下次失焦或生成时会再试
+        }
+      }
       const project = useMemo(() => (data?.projects || []).find(item => item.rootPath === workspace), [data, workspace])
       const cards = data?.cards?.mine || []
       const generate = async () => {
         setBusy('generate'); setError(''); setNotice('')
         try {
+          await persistZhihuId(zhihuId)
           const value = await api('generate-card', { workspacePath: workspace, zhihuId })
           setDraft(value.md)
-          setNotice(`人设卡生成完成（${value.attempts} 次尝试）。确认后保存到“我的卡”。`)
+          setNotice(`人设卡生成完成（${value.attempts} 次尝试）。${value.warning ? ` ${value.warning}` : ''}确认后保存到“我的卡”。`)
         } catch (err) { setError(err?.message || String(err)) } finally { setBusy('') }
       }
       const save = async () => {
@@ -148,16 +165,17 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'echo-grid' },
         h('div', { className: 'echo-card' },
           h('h2', null, '生成人设卡'),
-          h('p', null, '选择一个工作区，读取该工作区的项目记忆和用户原话风格，生成固定四行格式的 Markdown 卡片。'),
+          h('p', null, '选择一个工作区，只读取该工作区的用户原话和偏好/决定记忆，生成固定四行格式的 Markdown 卡片；助手发言、系统事实和待办不会进入人设。'),
           h(Field, { label: '工作区' },
             h('select', { className: 'echo-select', value: workspace, onChange: e => setWorkspace(e.target.value) },
               (data?.workspaces || []).map(item => h('option', { key: item.path, value: item.path }, `${item.title} — ${item.path}`)),
             ),
           ),
           h(Field, { label: '你的知乎 ID 或主页链接' },
-            h('input', { className: 'echo-input', value: zhihuId, onChange: e => setZhihuId(e.target.value), placeholder: '例如 https://www.zhihu.com/people/xxx' }),
+            h('input', { className: 'echo-input', value: zhihuId, onChange: e => setZhihuId(e.target.value), onBlur: e => { void persistZhihuId(e.target.value) }, placeholder: '例如 https://www.zhihu.com/people/xxx' }),
           ),
-          h('div', { className: 'echo-muted' }, project ? `记忆：${project.counts?.total || 0} 条（voice ${project.counts?.voice || 0}）${project.knowledgeBase ? ` · 知识库：${project.knowledgeBase.name}` : ''}` : '这个工作区还没有项目记忆，先生成会话记忆或绑定知识库。'),
+          h('div', { className: 'echo-muted', style: { marginTop: -4 } }, '会自动保存到 Echo 设置，下次进入无需重填。'),
+          h('div', { className: 'echo-muted' }, project ? `记忆：${project.counts?.total || 0} 条（voice ${project.counts?.voice || 0} 条 / ${project.counts?.voiceChars || 0} 字，生成需 2 条 / 80 字）${project.knowledgeBase ? ` · 知识库：${project.knowledgeBase.name}` : ''}` : '这个工作区还没有项目记忆，先生成会话记忆或绑定知识库。'),
           h('div', { className: 'echo-row', style: { marginTop: 12 } },
             h('button', { className: 'echo-btn primary', disabled: !workspace || !zhihuId || busy === 'generate', onClick: generate }, busy === 'generate' ? '生成中…' : '生成人设卡'),
           ),
