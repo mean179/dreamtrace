@@ -1,0 +1,3 @@
+- insert:
+    - id: echo
+      name: '@local/dsh-echo'

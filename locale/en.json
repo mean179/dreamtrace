@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "title": "Echo — memory & persona",
+    "description": "Per-workspace memory, Zhihu knowledge-base recall, portable persona cards, and local two-persona conversations.",
+    "detail": "docs/DETAIL.md"
+  },
+  "panel": {
+    "title": "Echo",
+    "subtitle": "Project memory, persona cards, and local conversations"
+  },
+  "tabs": {
+    "mine": "My cards",
+    "imported": "Imported cards",
+    "rooms": "Two personas",
+    "knowledge": "Knowledge base"
+  }
+}
