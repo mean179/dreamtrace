@@ -4,6 +4,23 @@
   "private": true,
   "type": "module",
   "description": "Project memory, Zhihu knowledge-base recall, persona cards, and local two-persona conversations for DeepSeek Harness.",
+  "author": "mean179 <2416619026@qq.com>",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mean179/dsh-echo.git"
+  },
+  "homepage": "https://github.com/mean179/dsh-echo#readme",
+  "bugs": {
+    "url": "https://github.com/mean179/dsh-echo/issues"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh-plugin",
+    "project-memory",
+    "persona",
+    "zhihu"
+  ],
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -17,7 +34,11 @@
     "cordis.patch.yml",
     "locale/*.json",
     "docs",
-    "icon.svg"
+    "icon.svg",
+    "README.md",
+    "LICENSE",
+    "NOTICE",
+    "CHANGELOG.md"
   ],
   "dsh": {
     "bundle": { "patch": "./cordis.patch.yml" },
