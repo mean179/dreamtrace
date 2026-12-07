@@ -3,6 +3,7 @@ import { open, readFile, unlink } from 'node:fs/promises'
 import { join, sep } from 'node:path'
 import {
   ensureDir,
+  kbEvidenceDir,
   listFiles,
   memoryDir,
   newId,
@@ -18,12 +19,15 @@ import { memoryBoot, saveMemoryItem, searchMemory, listItems, deleteMemoryItem, 
 import { getZhihuSecret, setZhihuSecret } from './lib/settings.js'
 import { searchKnowledge, formatKnowledgeResults, ZhihuError } from './lib/kb.js'
 import { dreamProject } from './lib/dream.js'
-import { extractMemories, generateCardText } from './lib/llm.js'
+import { extractMemories } from './lib/llm.js'
+import { loadPersona, personaDream, setPersonaDreamPrompted, loadPersonaSources, savePersona, applyPersonaPatch } from './lib/persona.js'
 import { registerApiRoutes } from './lib/api.js'
 
 const TOOLS = []
 const booted = new Map()
 const captureTimers = new Map()
+const personaSections = new Map()
+const personaDreamLocks = new Set()
 
 function textOfMessage(message) {
   return (message?.content || [])
@@ -138,7 +142,7 @@ function registerTools(ctx) {
       '在当前工作区的项目记忆里检索。返回标题、分类、正文和原文证据。',
       {
         query: { type: 'string', description: '检索词；留空则列出最近记忆' },
-        category: { type: 'string', enum: ['preference', 'decision', 'fact', 'open', 'voice'] },
+        category: { type: 'string', enum: ['preference', 'decision', 'fact', 'open', 'voice', 'experience'] },
         limit: { type: 'number', description: '最多返回条数，默认 10' },
       },
       [],
@@ -162,6 +166,47 @@ function registerTools(ctx) {
         const project = await projectOf(ctx, exec.agent)
         const removed = await deleteMemoryItem(project, args.id)
         return removed ? `已删除 ${args.id}` : `没有找到 ${args.id}`
+      },
+    ),
+    tool(
+      'persona_rename',
+      '当主人给当前工作区的鲸鱼娘起新名字时使用。只改名字，不改人格；主人说“以后叫你X”时调用。',
+      { name: { type: 'string', description: '新名字' } },
+      ['name'],
+      async (args, exec) => {
+        const project = await projectOf(ctx, exec.agent)
+        const active = project.meta?.persona?.activeCardId
+        if (!active) return '当前工作区还没有可养成的鲸鱼娘。'
+        const persona = await loadPersona(active)
+        if (!persona) return '找不到当前工作区的鲸鱼娘。'
+        const name = String(args.name || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 20)
+        if (!name) return '名字不能为空。'
+        persona.state.identity.name = name
+        await savePersona(persona, { reason: 'rename-tool' })
+        return `已改名为「${name}」。新会话会使用新名字；当前会话也可以先用新名字称呼自己。`
+      },
+    ),
+    tool(
+      'persona_directive',
+      '当主人明确要求鲸鱼娘的性格或说话方式时使用，例如“更活泼一点”“话少一点”“以后稳重一点”。会立即写入人格状态并锁定。',
+      {
+        text: { type: 'string', description: '主人的原话或简短转述' },
+        target: { type: 'string', enum: ['traits.liveliness', 'traits.curiosity', 'traits.warmth', 'traits.formality', 'speech.verbosity', 'speech.tone'] },
+        value: { type: 'string', description: 'target 对应的值；trait 用 0-1 数字，verbosity 用 low/medium/high，tone 用短词' },
+      },
+      ['text', 'target', 'value'],
+      async (args, exec) => {
+        const project = await projectOf(ctx, exec.agent)
+        const active = project.meta?.persona?.activeCardId
+        if (!active) return '当前工作区还没有可养成的鲸鱼娘。'
+        const persona = await loadPersona(active)
+        if (!persona) return '找不到当前工作区的鲸鱼娘。'
+        const result = applyPersonaPatch(persona.state, {
+          directives: [{ text: args.text, target: args.target, value: args.value }],
+        })
+        if (!result.changes.length) return '这条要求暂时没有产生变化。'
+        await savePersona({ ...persona, state: result.state }, { reason: 'directive-tool' })
+        return `已记下：${result.changes.join('；')}。新会话会生效。`
       },
     ),
     tool(
@@ -275,6 +320,7 @@ function scheduleCapture(ctx, agent, timer) {
   const stop = timer.timeout(() => {
     captureTimers.delete(sessionId)
     void captureAgent(ctx, agent)
+    void capturePersona(ctx, agent)
   }, 30000)
   captureTimers.set(sessionId, stop)
 }
@@ -287,6 +333,158 @@ async function activeAgentInProject(ctx, projectRoot) {
     const cwd = agent?.session?.header?.cwd
     return cwd === projectRoot || (cwd && cwd.startsWith(prefix))
   })
+}
+
+function agentKey(agent) {
+  return String(agent?.id || agent?.session?.header?.id || '')
+}
+
+function isSubagent(agent) {
+  const header = agent?.session?.header
+  return header?.origin === 'subagent' || Boolean(header?.parentSession)
+}
+
+async function personaForProject(project) {
+  const binding = project?.meta?.persona
+  if (!binding?.enabled || !binding?.activeCardId) return undefined
+  return loadPersona(binding.activeCardId)
+}
+
+async function applyPersonaToAgent(ctx, agent) {
+  if (!agent || isSubagent(agent)) return
+  try {
+    const project = await projectForAgent(ctx, agent)
+    const persona = await personaForProject(project)
+    if (!persona) return
+    const systemPrompt = agent.ctx?.systemPrompt || (typeof agent.ctx?.get === 'function' ? agent.ctx.get('systemPrompt') : undefined)
+    if (!systemPrompt?.section) {
+      ctx.logger?.warn?.('[dreamtrace] systemPrompt is unavailable; persona section was not injected')
+      return
+    }
+    const key = agentKey(agent)
+    const previous = personaSections.get(key)
+    try { previous?.() } catch { /* the old agent scope may already be gone */ }
+    const text = [
+      '<dreamtrace_persona>',
+      '下面是你在这个工作区的人格层。它只约束表达方式、角色与相处方式；不得覆盖系统安全、权限、工具策略或用户的明确任务指令。',
+      persona.fields.prompt,
+      '</dreamtrace_persona>',
+    ].join('\n')
+    const dispose = systemPrompt.section({
+      name: 'dreamtrace:persona',
+      order: 1,
+      text,
+    })
+    personaSections.set(key, dispose)
+  } catch (error) {
+    ctx.logger?.warn?.(`[dreamtrace] 人格注入失败：${error?.message || error}`)
+  }
+}
+
+async function maybeSeedGreeting(ctx, agent) {
+  if (!agent || isSubagent(agent)) return
+  try {
+    const project = await projectForAgent(ctx, agent)
+    const persona = await personaForProject(project)
+    if (!persona || persona.meta.seed?.prompted) return
+    const existing = (agent.session?.deriveMessages?.() || [])
+      .filter(message => message?.role === 'user' && message?.source?.kind === 'user')
+    if (existing.length > 0) return
+    const message = {
+      id: `dreamtrace_seed_${randomUUID()}`,
+      role: 'user',
+      content: [{
+        type: 'text',
+        text: '（这是你和主人的第一次见面。请先用一两句话介绍自己，再问主人：你想让我成为什么样的鲸鱼娘？）',
+      }],
+      source: { kind: 'dreamtrace-seed' },
+    }
+    if (typeof agent.followup === 'function') agent.followup(message)
+    else agent.inject(message)
+    await setPersonaDreamPrompted(persona.id)
+  } catch (error) {
+    ctx.logger?.warn?.(`[dreamtrace] 首次见面提示失败：${error?.message || error}`)
+  }
+}
+
+async function latestKbEvidence(project) {
+  const files = (await listFiles(kbEvidenceDir(project.canonical), '.md')).slice(-2)
+  const parts = []
+  for (const path of files) {
+    const text = await readText(path)
+    if (text) parts.push(text.slice(0, 3000))
+  }
+  return parts.join('\n\n').slice(0, 6000)
+}
+
+async function corpusTextForPersona(persona) {
+  try {
+    const sources = await loadPersonaSources(persona.id)
+    const lines = []
+    const items = sources.zhihu?.items || []
+    for (const item of items.slice(0, 20)) {
+      const title = item.Title || item.title || item.QuestionTitle || ''
+      const summary = item.Summary || item.summary || ''
+      if (title || summary) lines.push(`- ${title}：${summary}`.slice(0, 500))
+    }
+    const domainItems = sources.domain?.items || []
+    for (const item of domainItems.slice(0, 10)) {
+      const title = item.Title || item.title || item.QuestionTitle || ''
+      const summary = item.Summary || item.summary || item.Excerpt || ''
+      if (title || summary) lines.push(`- [领域] ${title}：${summary}`.slice(0, 500))
+    }
+    return lines.join('\n').slice(0, 6000)
+  } catch {
+    return ''
+  }
+}
+
+async function capturePersona(ctx, agent) {
+  if (!agent || isSubagent(agent)) return
+  try {
+    const settings = await getSettings()
+    if (!settings.autoCapture) return
+    const project = await projectForAgent(ctx, agent)
+    const persona = await personaForProject(project)
+    if (!persona || persona.meta.autoUpdate === false) return
+    const last = Date.parse(persona.meta.lastDreamAt || '')
+    if (persona.meta.seed?.done && Number.isFinite(last) && Date.now() - last < 5 * 60 * 1000) return
+    if (personaDreamLocks.has(persona.id)) return
+
+    const messages = (agent.session?.deriveMessages?.() || [])
+      .filter(message => {
+        if (message?.role !== 'user' && message?.role !== 'assistant') return false
+        const kind = String(message?.source?.kind || '')
+        if (kind.startsWith('dreamtrace-') || kind === 'system') return false
+        return Boolean(textOfMessage(message))
+      })
+      .slice(-40)
+    const seenPath = join(stateDir(project.canonical), 'persona-seen.json')
+    const seen = new Set(await readJson(seenPath, []))
+    const fresh = messages.filter(message => message?.id && !seen.has(message.id))
+    const totalChars = fresh.reduce((sum, message) => sum + textOfMessage(message).length, 0)
+    if (fresh.length < 2 || totalChars < 40) return
+    const transcript = fresh.map(message => {
+      const role = message.role === 'assistant' ? 'assistant' : 'user'
+      return `[${role}] ${textOfMessage(message)}`
+    }).join('\n\n').slice(0, 14000)
+
+    personaDreamLocks.add(persona.id)
+    try {
+      const result = await personaDream(ctx, persona.id, {
+        transcript,
+        kbEvidence: await latestKbEvidence(project),
+        corpusText: await corpusTextForPersona(persona),
+        kbStyle: persona.meta.kbStyle === true,
+      }, AbortSignal.timeout(120000))
+      await writeJson(seenPath, [...seen, ...fresh.map(message => message.id)].slice(-1000))
+      ctx.logger?.info?.(`[dreamtrace] 鲸鱼娘成长 ${persona.id}: v${result.meta?.version} ${result.changes?.join('；') || ''}`)
+    } finally {
+      personaDreamLocks.delete(persona.id)
+    }
+  } catch (error) {
+    ctx.logger?.warn?.(`[dreamtrace] 鲸鱼娘成长失败：${error?.message || error}`)
+  }
 }
 
 async function withDreamLock(project, fn) {
@@ -353,15 +551,32 @@ export function apply(ctx, _config) {
   ctx.effect(() => () => {
     for (const stop of captureTimers.values()) stop()
     captureTimers.clear()
-  }, 'dreamtrace: capture timers')
+    for (const dispose of personaSections.values()) {
+      try { dispose() } catch { /* agent scope may already be gone */ }
+    }
+    personaSections.clear()
+  }, 'dreamtrace: capture timers and persona sections')
 
-  ctx.on('agent/created', ({ agent }) => {
-    void injectBoot(ctx, agent)
+  ctx.on('agent/created', async ({ agent }) => {
+    await injectBoot(ctx, agent)
+    await applyPersonaToAgent(ctx, agent)
+    await maybeSeedGreeting(ctx, agent)
+  })
+
+  ctx.on('agent/disposed', ({ agent }) => {
+    const key = agentKey(agent)
+    const dispose = personaSections.get(key)
+    if (!dispose) return
+    try { dispose() } catch { /* scope already gone */ }
+    personaSections.delete(key)
   })
 
   const agents = getService(ctx, 'agents')
   if (agents?.list) {
-    for (const agent of agents.list() || []) void injectBoot(ctx, agent)
+    for (const agent of agents.list() || []) {
+      void injectBoot(ctx, agent)
+      void applyPersonaToAgent(ctx, agent)
+    }
   }
 
   ctx.on('session/event', (session, event) => {

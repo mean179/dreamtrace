@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0 — 2026-12-07
+
+- Replaces the “digital twin” persona model with **growing whale-girl personas**. The card is now an original character, not a copy of the user.
+- Card still has four lines; line 3 is the **owner's** Zhihu ID for owner-to-owner “鲸友” social links after two-persona rooms.
+- Default name is 小鲸; the owner can rename her in conversation (`persona_rename`) or through dream.
+- Adds structured persona state, a deterministic prompt compiler, version snapshots, and an audit log under `~/.dsh/persona-cards/`.
+- Adds conversation-driven persona seed, persona signals, dream growth, and bounded self-behavior feedback (25% default, trial).
+- Injects the active persona as a scoped `systemPrompt` section in the source workspace; subagents are skipped.
+- Adds `experience` memory and writes room summaries back to the persona's source project.
+- Adds Zhihu corpus sync: owner's own contents, knowledge-base evidence, and public Zhihu search/hot domain material.
+- Disables the old user-mirror card generation API and does not migrate old cards.
+
 ## 0.2.0 — 2026-12-07
 
 - Renamed the project, bundle, plugin entry, client module, and UI from Echo to **梦溯 DreamTrace**.

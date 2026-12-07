@@ -1,7 +1,7 @@
 {
   "meta": {
-    "title": "梦溯 DreamTrace — 记忆、人格与梦境",
-    "description": "让 Agent 学会做梦、拥有记忆、成长并结交朋友：按工作区记忆、知乎知识库、人设卡与本地双人设对话。",
+    "title": "梦溯 DreamTrace — 记忆、鲸鱼娘与梦境",
+    "description": "让 Agent 学会做梦、拥有记忆、成长并结交朋友：按工作区记忆、知乎知识库、鲸鱼娘养成与本地双人对话。",
     "detail": "docs/DETAIL.md"
   },
   "panel": {
@@ -10,7 +10,7 @@
   },
   "tabs": {
     "knowledge": "知识库",
-    "mine": "我的卡",
+    "mine": "鲸鱼娘",
     "imported": "导入卡",
     "rooms": "双人对话"
   }

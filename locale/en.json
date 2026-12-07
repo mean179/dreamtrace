@@ -1,7 +1,7 @@
 {
   "meta": {
-    "title": "DreamTrace — memory, persona & dreams",
-    "description": "Let your agent dream, remember, grow, and make friends: per-workspace memory, Zhihu knowledge base, persona cards, and local two-persona conversations.",
+    "title": "DreamTrace — memory, whale girls & dreams",
+    "description": "Let your agent dream, remember, grow, and make friends: per-workspace memory, a Zhihu knowledge base, growing whale-girl personas, and local two-persona conversations.",
     "detail": "docs/DETAIL.md"
   },
   "panel": {
@@ -10,8 +10,8 @@
   },
   "tabs": {
     "knowledge": "Knowledge base",
-    "mine": "My cards",
+    "mine": "Whale girls",
     "imported": "Imported",
-    "rooms": "Two personas"
+    "rooms": "Two whale girls"
   }
 }

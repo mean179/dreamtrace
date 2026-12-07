@@ -47,7 +47,7 @@ window.__ModuleLoader__.load({
       .dreamtrace-item { border: 1px solid var(--dsw-alias-border-l2); border-radius: 10px; padding: 11px 12px; display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; }
       .dreamtrace-item-main { min-width: 0; }
       .dreamtrace-item-title { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--dsw-alias-label-primary); }
-      .dreamtrace-item-sub { font-size: 11.5px; color: var(--dsw-alias-label-secondary); margin-top: 3px; line-height: 1.5; }
+      .dreamtrace-item-sub { font-size: 11.5px; color: var(--dsw-alias-label-secondary); margin-top: 3px; line-height: 1.5; white-space: pre-line; }
       .dreamtrace-pill { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; padding: 2px 7px; border-radius: 999px; background: color-mix(in srgb, var(--dsw-alias-link) 14%, transparent); color: var(--dsw-alias-label-primary); }
       .dreamtrace-chat { display: flex; flex-direction: column; gap: 10px; min-height: 200px; max-height: 46vh; overflow: auto; padding: 4px 2px 8px; }
       .dreamtrace-bubble { max-width: 88%; border-radius: 12px; padding: 9px 12px; font-size: 13px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; color: var(--dsw-alias-label-primary); }
@@ -100,6 +100,13 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'dreamtrace-field' }, props.label ? h('label', null, props.label) : null, props.children)
     }
 
+    function zhihuProfileUrl(id) {
+      const value = String(id || '').trim().replace(/^@/, '')
+      if (!value || value === '未填写') return ''
+      if (/^https?:\/\//i.test(value)) return value
+      return `https://www.zhihu.com/people/${encodeURIComponent(value)}`
+    }
+
     function Item(props) {
       return h('div', { className: 'dreamtrace-item' },
         h('div', { className: 'dreamtrace-item-main' },
@@ -113,110 +120,242 @@ window.__ModuleLoader__.load({
     function TabMine(state) {
       const { data, reload, setError, setNotice, busy, setBusy } = state
       const [workspace, setWorkspace] = useState('')
-      const [zhihuId, setZhihuId] = useState('')
-      const [zhihuIdHydrated, setZhihuIdHydrated] = useState(false)
-      const [draft, setDraft] = useState('')
-      const [selected, setSelected] = useState([])
+      const [name, setName] = useState('小鲸')
+      const [owner, setOwner] = useState('')
+      const [selectedId, setSelectedId] = useState('')
+      const [detail, setDetail] = useState(null)
+      const [draftName, setDraftName] = useState('')
+      const [draftOwner, setDraftOwner] = useState('')
+      const [privacy, setPrivacy] = useState(true)
+      const [autoUpdate, setAutoUpdate] = useState(true)
+      const [kbStyle, setKbStyle] = useState(false)
+      const [domainQuery, setDomainQuery] = useState('')
+      const [showPrompt, setShowPrompt] = useState(false)
+      const personas = data?.personas || []
+      const projects = data?.projects || []
+      const project = projects.find(item => item.rootPath === workspace)
       useEffect(() => {
         if (!workspace && data?.workspaces?.length) setWorkspace(data.workspaces[0].path)
       }, [data, workspace])
       useEffect(() => {
-        if (zhihuIdHydrated || !data) return
-        setZhihuId(String(data.settings?.zhihuId || ''))
-        setZhihuIdHydrated(true)
-      }, [data, zhihuIdHydrated])
-      const persistZhihuId = async value => {
-        const next = String(value || '').trim()
-        if (next === String(data?.settings?.zhihuId || '')) return
-        try {
-          await api('save-settings', { patch: { zhihuId: next } })
-          await reload()
-        } catch {
-          // 自动保存失败不阻塞生成；下次失焦或生成时会再试
+        if (!owner && data?.settings?.zhihuId) setOwner(data.settings.zhihuId)
+      }, [data, owner])
+      useEffect(() => {
+        if (!selectedId) { setDetail(null); return }
+        let cancelled = false
+        const load = async () => {
+          try {
+            const value = await api('get-persona', { id: selectedId })
+            if (!cancelled) setDetail(value.persona)
+          } catch (err) {
+            if (!cancelled) setError(err?.message || String(err))
+          }
         }
-      }
-      const project = useMemo(() => (data?.projects || []).find(item => item.rootPath === workspace), [data, workspace])
-      const cards = data?.cards?.mine || []
-      const generate = async () => {
-        setBusy('generate'); setError(''); setNotice('')
+        void load()
+        return () => { cancelled = true }
+      }, [selectedId])
+      useEffect(() => {
+        if (!detail) return
+        setDraftName(detail.title || '小鲸')
+        setDraftOwner(detail.ownerZhihuId === '未填写' ? '' : detail.ownerZhihuId || '')
+        setPrivacy(detail.showOwnerInRooms !== false)
+        setAutoUpdate(detail.meta?.autoUpdate !== false)
+        setKbStyle(detail.meta?.kbStyle === true)
+      }, [detail?.id, detail?.version])
+      const activeProject = detail ? projects.find(item => item.persona?.activeCardId === detail.id) : null
+      const create = async () => {
+        if (!workspace) { setError('请先选择工作区'); return }
+        setBusy('create'); setError(''); setNotice('')
         try {
-          await persistZhihuId(zhihuId)
-          const value = await api('generate-card', { workspacePath: workspace, zhihuId })
-          setDraft(value.md)
-          setNotice(`人设卡生成完成（${value.attempts} 次尝试）。${value.warning ? ` ${value.warning}` : ''}确认后保存到“我的卡”。`)
+          const value = await api('create-persona', {
+            workspacePath: workspace,
+            name: name.trim() || '小鲸',
+            ownerZhihuId: owner.trim(),
+          })
+          setSelectedId(value.persona.id)
+          setDetail(value.persona)
+          setNotice('鲸鱼娘已经出生。新开一个会话，她会先和你打招呼；在那里慢慢告诉她你想让她成为什么样。')
+          await reload()
+        } catch (err) { setError(err?.message || String(err)) } finally { setBusy('') }
+      }
+      const apply = async (enabled = true) => {
+        if (!detail) return
+        const target = detail.sourceProject?.path || workspace
+        if (!target) { setError('没有可应用的工作区'); return }
+        setBusy('apply'); setError(''); setNotice('')
+        try {
+          await api('set-active-persona', { workspacePath: target, cardId: enabled ? detail.id : '', enabled })
+          setNotice(enabled ? '已应用到该工作区；新会话会自动带上她的人格。' : '已停用该工作区的人格。')
+          await reload()
+        } catch (err) { setError(err?.message || String(err)) } finally { setBusy('') }
+      }
+      const grow = async () => {
+        if (!detail) return
+        setBusy('grow'); setError(''); setNotice('')
+        try {
+          const value = await api('run-persona-dream', { id: detail.id })
+          if (value.persona) setDetail(value.persona)
+          setNotice(`成长完成${value.changes?.length ? `：${value.changes.join('；')}` : ''}${value.summary ? `\n${value.summary}` : ''}`)
+          await reload()
+        } catch (err) { setError(err?.message || String(err)) } finally { setBusy('') }
+      }
+      const rollback = async () => {
+        if (!detail || detail.version <= 1) return
+        setBusy('rollback'); setError(''); setNotice('')
+        try {
+          const value = await api('rollback-persona', { id: detail.id, version: detail.version - 1 })
+          setDetail(value.persona)
+          await reload()
+          setNotice(`已回滚到 v${detail.version - 1}。`)
+        } catch (err) { setError(err?.message || String(err)) } finally { setBusy('') }
+      }
+      const syncOwn = async () => {
+        if (!detail) return
+        setBusy('sync-own'); setError(''); setNotice('')
+        try {
+          const value = await api('sync-zhihu', { id: detail.id, mode: 'own', limit: 50 })
+          const fresh = await api('get-persona', { id: detail.id })
+          setDetail(fresh.persona)
+          await reload()
+          setNotice(`已同步 ${value.count} 条主人创作，作为她的学习语料。点“让她成长”把素材纳入人格。`)
+        } catch (err) { setError(err?.message || String(err)) } finally { setBusy('') }
+      }
+      const syncDomain = async () => {
+        if (!detail) return
+        if (!domainQuery.trim()) { setError('先写一个领域/关键词，例如“天文”“写作”'); return }
+        setBusy('sync-domain'); setError(''); setNotice('')
+        try {
+          const value = await api('sync-zhihu', { id: detail.id, mode: 'domain', query: domainQuery.trim() })
+          const fresh = await api('get-persona', { id: detail.id })
+          setDetail(fresh.persona)
+          await reload()
+          setNotice(`已聚合「${value.query}」的 ${value.count} 条素材。点“让她成长”把素材纳入人格。`)
         } catch (err) { setError(err?.message || String(err)) } finally { setBusy('') }
       }
       const save = async () => {
+        if (!detail) return
         setBusy('save'); setError(''); setNotice('')
         try {
-          await api('save-card', { md: draft })
-          setDraft('')
-          setNotice('已保存到我的卡。')
+          const value = await api('update-persona', {
+            id: detail.id,
+            name: draftName.trim() || '小鲸',
+            ownerZhihuId: draftOwner.trim(),
+            showOwnerInRooms: privacy,
+            autoUpdate,
+            kbStyle,
+          })
+          setDetail(value.persona)
+          setNotice('鲸鱼娘资料已保存。')
           await reload()
         } catch (err) { setError(err?.message || String(err)) } finally { setBusy('') }
       }
-      const remove = async id => {
-        if (!window.confirm('删除这张卡片？')) return
-        try { await api('delete-card', { kind: 'mine', id }); await reload() } catch (err) { setError(err?.message || String(err)) }
-      }
-      const publish = async () => {
-        if (!selected.length) return
-        setBusy('publish'); setError(''); setNotice('')
+      const remove = async () => {
+        if (!detail || !window.confirm(`删除「${detail.title}」？`)) return
+        setBusy('delete'); setError(''); setNotice('')
         try {
-          const value = await api('publish-cards', { ids: selected })
-          setNotice(JSON.stringify(value.results, null, 2))
-          setSelected([])
+          if (activeProject) await api('set-active-persona', { workspacePath: activeProject.rootPath, cardId: '', enabled: false })
+          await api('delete-card', { kind: 'mine', id: detail.id })
+          setSelectedId('')
+          setDetail(null)
+          setNotice('已删除。')
+          await reload()
         } catch (err) { setError(err?.message || String(err)) } finally { setBusy('') }
       }
+      const traitNames = { liveliness: '活泼', curiosity: '好奇', warmth: '温暖', formality: '正式', verbosity: '话量' }
+      const traitEntries = detail?.state?.traits ? Object.entries(detail.state.traits) : []
       return h('div', { className: 'dreamtrace-grid' },
         h('div', { className: 'dreamtrace-card' },
-          h('h2', null, '生成人设卡'),
-          h('p', null, '选择一个工作区，只读取该工作区的用户原话和偏好/决定记忆，生成固定四行格式的 Markdown 卡片；助手发言、系统事实和待办不会进入人设。'),
+          h('h2', null, '新建鲸鱼娘'),
           h(Field, { label: '工作区' },
             h('select', { className: 'dreamtrace-select', value: workspace, onChange: e => setWorkspace(e.target.value) },
               (data?.workspaces || []).map(item => h('option', { key: item.path, value: item.path }, `${item.title} — ${item.path}`)),
             ),
           ),
-          h(Field, { label: '你的知乎 ID 或主页链接' },
-            h('input', { className: 'dreamtrace-input', value: zhihuId, onChange: e => setZhihuId(e.target.value), onBlur: e => { void persistZhihuId(e.target.value) }, placeholder: '例如 https://www.zhihu.com/people/xxx' }),
+          h('div', { className: 'dreamtrace-muted' }, project ? `${project.knowledgeBase ? `知识库：${project.knowledgeBase.name}` : '这个工作区还没绑定知识库'}${project.persona?.activeCardId ? ' · 已是人格工作区' : ''}` : '选择一个工作区'),
+          h(Field, { label: '她的名字（默认小鲸，之后也能在对话里改）' },
+            h('input', { className: 'dreamtrace-input', value: name, onChange: e => setName(e.target.value), placeholder: '小鲸' }),
           ),
-          h('div', { className: 'dreamtrace-muted', style: { marginTop: -4 } }, '会自动保存到 DreamTrace 设置，下次进入无需重填。'),
-          h('div', { className: 'dreamtrace-muted' }, project ? `记忆：${project.counts?.total || 0} 条（voice ${project.counts?.voice || 0} 条 / ${project.counts?.voiceChars || 0} 字，生成需 2 条 / 80 字）${project.knowledgeBase ? ` · 知识库：${project.knowledgeBase.name}` : ''}` : '这个工作区还没有项目记忆，先生成会话记忆或绑定知识库。'),
+          h(Field, { label: '主人知乎 ID（社交用，不是她的人格）' },
+            h('input', { className: 'dreamtrace-input', value: owner, onChange: e => setOwner(e.target.value), placeholder: '例如 https://www.zhihu.com/people/xxx' }),
+          ),
           h('div', { className: 'dreamtrace-row', style: { marginTop: 12 } },
-            h('button', { className: 'dreamtrace-btn primary', disabled: !workspace || !zhihuId || busy === 'generate', onClick: generate }, busy === 'generate' ? '生成中…' : '生成人设卡'),
+            h('button', { className: 'dreamtrace-btn primary', disabled: busy === 'create' || !workspace, onClick: create }, busy === 'create' ? '出生中…' : '让她出生'),
+          ),
+          h('div', { style: { borderTop: '1px solid var(--dsw-alias-border-l1)', marginTop: 16, paddingTop: 12 } },
+            h('div', { className: 'dreamtrace-split' }, h('h2', null, '我的鲸鱼娘'), h('span', { className: 'dreamtrace-badge' }, `${personas.length} 只`)),
+            h('div', { className: 'dreamtrace-list' },
+              personas.length === 0 ? h('div', { className: 'dreamtrace-empty' }, '还没有鲸鱼娘。先让她出生。') : personas.map(item => h('button', {
+                key: item.id,
+                className: `dreamtrace-roomrow ${detail?.id === item.id ? 'is-active' : ''}`,
+                onClick: () => setSelectedId(item.id),
+              },
+                h('div', { className: 'dreamtrace-item-title' }, item.title),
+                h('div', { className: 'dreamtrace-item-sub' }, `${item.intro}\n主人 @${item.ownerZhihuId} · v${item.version}${item.sourceProject?.title ? ` · ${item.sourceProject.title}` : ''}`),
+              )),
+            ),
+            h('div', { className: 'dreamtrace-muted', style: { marginTop: 10 } }, '旧版卡片不会出现在这里，也不会被迁移；它们仍可作为双人对话的搭档。'),
           ),
         ),
         h('div', { className: 'dreamtrace-card' },
-          h('div', { className: 'dreamtrace-split' }, h('h2', null, '我的卡'), h('span', { className: 'dreamtrace-badge' }, `${cards.length} 张`)),
-          h('p', null, '保存后进入本地卡片库；勾选后可以上传（未配置网站 endpoint 时写入 outbox）。'),
-          draft ? h('div', null,
-            h(Field, { label: '生成结果（可编辑后保存）' },
-              h('textarea', { className: 'dreamtrace-textarea', value: draft, onChange: e => setDraft(e.target.value) }),
+          detail ? h('div', null,
+            h('div', { className: 'dreamtrace-split' },
+              h('h2', null, detail.title),
+              h('span', { className: 'dreamtrace-badge' }, `v${detail.version}`),
             ),
+            h('p', null, detail.intro),
+            h('div', { className: 'dreamtrace-row', style: { marginBottom: 12 } },
+              h('span', { className: 'dreamtrace-pill' }, `主人 @${detail.ownerZhihuId}`),
+              detail.sourceProject?.title ? h('span', { className: 'dreamtrace-pill' }, detail.sourceProject.title) : null,
+              activeProject ? h('span', { className: 'dreamtrace-pill' }, '人格工作区') : null,
+              h('span', { className: 'dreamtrace-pill' }, detail.meta?.seed?.done ? '已开始成长' : '刚出生'),
+            ),
+            h('h2', null, '当前性格'),
             h('div', { className: 'dreamtrace-row' },
-              h('button', { className: 'dreamtrace-btn primary', disabled: busy === 'save', onClick: save }, busy === 'save' ? '保存中…' : '保存到我的卡'),
-              h('button', { className: 'dreamtrace-btn', onClick: () => setDraft('') }, '放弃'),
+              traitEntries.map(([key, value]) => h('span', { key, className: 'dreamtrace-pill' }, `${traitNames[key] || key} ${Number(value).toFixed(2)}`)),
             ),
-          ) : null,
-          h('div', { className: 'dreamtrace-list' },
-            cards.length === 0 ? h('div', { className: 'dreamtrace-empty' }, '还没有自己的卡片。') : cards.map(card => h(Item, {
-              key: card.id,
-              title: card.title,
-              sub: `${card.intro}\n@${card.zhihuId}`,
-              actions: [
-                h('label', { key: 'pick', className: 'dreamtrace-muted', style: { display: 'flex', gap: 4, alignItems: 'center' } },
-                  h('input', {
-                    type: 'checkbox', checked: selected.includes(card.id),
-                    onChange: e => setSelected(current => e.target.checked ? [...current, card.id] : current.filter(id => id !== card.id)),
-                  }), '上传',
+            h('h2', { style: { marginTop: 16 } }, '兴趣'),
+            h('div', { className: 'dreamtrace-row' },
+              (detail.state.interests || []).length === 0 ? h('span', { className: 'dreamtrace-muted' }, '还没有特别明确的兴趣，多聊聊或同步素材。') :
+                detail.state.interests.slice(0, 8).map(item => h('span', { key: item.topic, className: 'dreamtrace-pill' }, item.topic)),
+            ),
+            h('h2', { style: { marginTop: 16 } }, '关系'),
+            h('div', { className: 'dreamtrace-row' },
+              (detail.state.relationships || []).length === 0 ? h('span', { className: 'dreamtrace-muted' }, '还没有认识新朋友。') :
+                detail.state.relationships.slice(0, 8).map(item => h('span', { key: item.cardId || item.name, className: 'dreamtrace-pill' }, `${item.name} ${Number(item.affinity || 0).toFixed(2)}`)),
+            ),
+            h('div', { style: { borderTop: '1px solid var(--dsw-alias-border-l1)', marginTop: 16, paddingTop: 12 } },
+              h('div', { className: 'dreamtrace-row' },
+                h('button', { className: 'dreamtrace-btn primary', disabled: busy === 'grow', onClick: grow }, busy === 'grow' ? '成长中…' : '让她成长'),
+                h('button', { className: 'dreamtrace-btn', disabled: busy === 'apply', onClick: () => apply(true) }, '应用到此工作区'),
+                activeProject ? h('button', { className: 'dreamtrace-btn', disabled: busy === 'apply', onClick: () => apply(false) }, '停用') : null,
+                h('button', { className: 'dreamtrace-btn', onClick: () => setShowPrompt(value => !value) }, showPrompt ? '收起 prompt' : '查看当前 prompt'),
+                detail.version > 1 ? h('button', { className: 'dreamtrace-btn', disabled: busy === 'rollback', onClick: rollback }, busy === 'rollback' ? '回滚中…' : '回滚上一版') : null,
+              ),
+              h('div', { className: 'dreamtrace-row', style: { marginTop: 10 } },
+                h('button', { className: 'dreamtrace-btn', disabled: busy === 'sync-own', onClick: syncOwn }, busy === 'sync-own' ? '同步中…' : '同步主人知乎创作'),
+                h('input', { className: 'dreamtrace-input', style: { maxWidth: 220 }, value: domainQuery, onChange: e => setDomainQuery(e.target.value), placeholder: '领域素材关键词' }),
+                h('button', { className: 'dreamtrace-btn', disabled: busy === 'sync-domain' || !domainQuery.trim(), onClick: syncDomain }, busy === 'sync-domain' ? '聚合中…' : '聚合领域素材'),
+              ),
+              h('div', { className: 'dreamtrace-row', style: { marginTop: 10 } },
+                h('label', { className: 'dreamtrace-muted', style: { display: 'flex', gap: 5, alignItems: 'center' } },
+                  h('input', { type: 'checkbox', checked: privacy, onChange: e => setPrivacy(e.target.checked) }), '房间结束展示我的知乎 ID',
                 ),
-                h('button', { key: 'del', className: 'dreamtrace-btn danger', onClick: () => remove(card.id) }, '删除'),
-              ],
-            })),
-          ),
-          cards.length ? h('div', { className: 'dreamtrace-row', style: { marginTop: 12 } },
-            h('button', { className: 'dreamtrace-btn', disabled: !selected.length || busy === 'publish', onClick: publish }, busy === 'publish' ? '上传中…' : `上传选中的 ${selected.length} 张`),
-          ) : null,
+                h('label', { className: 'dreamtrace-muted', style: { display: 'flex', gap: 5, alignItems: 'center' } },
+                  h('input', { type: 'checkbox', checked: autoUpdate, onChange: e => setAutoUpdate(e.target.checked) }), '自动成长',
+                ),
+                h('label', { className: 'dreamtrace-muted', style: { display: 'flex', gap: 5, alignItems: 'center' } },
+                  h('input', { type: 'checkbox', checked: kbStyle, onChange: e => setKbStyle(e.target.checked) }), '知识库也作为文风来源',
+                ),
+              ),
+              h('div', { className: 'dreamtrace-row', style: { marginTop: 10 } },
+                h('input', { className: 'dreamtrace-input', style: { maxWidth: 160 }, value: draftName, onChange: e => setDraftName(e.target.value), placeholder: '名字' }),
+                h('input', { className: 'dreamtrace-input', style: { maxWidth: 280 }, value: draftOwner, onChange: e => setDraftOwner(e.target.value), placeholder: '主人知乎 ID' }),
+                h('button', { className: 'dreamtrace-btn', disabled: busy === 'save', onClick: save }, busy === 'save' ? '保存中…' : '保存资料'),
+                h('button', { className: 'dreamtrace-btn danger', disabled: busy === 'delete', onClick: remove }, '删除'),
+              ),
+            ),
+            showPrompt ? h('pre', { className: 'dreamtrace-code', style: { marginTop: 12 } }, detail.prompt || '') : null,
+          ) : h('div', { className: 'dreamtrace-empty' }, '选择一只鲸鱼娘，或先让她出生。'),
         ),
       )
     }
@@ -241,7 +380,7 @@ window.__ModuleLoader__.load({
       }
       return h('div', { className: 'dreamtrace-card' },
         h('h2', null, '导入卡'),
-        h('p', null, '从网站下载的 Markdown 原样导入。第 1 行标题、第 2 行简介、第 3 行知乎 ID、第 4 行起 prompt。导入卡只用于双人对话，不会注入主 Agent。'),
+        h('p', null, '从网站下载的 Markdown 原样导入。第 1 行标题、第 2 行简介、第 3 行主人知乎 ID、第 4 行起 prompt。导入卡只用于双人对话，不会注入主 Agent。'),
         h('div', { className: 'dreamtrace-row' },
           h('input', { ref: inputRef, type: 'file', accept: '.md,text/markdown,text/plain', style: { display: 'none' }, onChange: e => { void importFile(e.target.files?.[0]); e.target.value = '' } }),
           h('button', { className: 'dreamtrace-btn primary', onClick: () => inputRef.current?.click() }, '选择 Markdown 文件'),
@@ -415,6 +554,9 @@ window.__ModuleLoader__.load({
         } else if (event.type === 'done') {
           setRoom(event.room)
           setStatus('done')
+        } else if (event.type === 'experience') {
+          setNotice(`这段相遇已经写进她的记忆：${event.summary?.summary || ''}`)
+          if (event.room) { setRoom(event.room); setMessages(event.room.messages || []); setStatus(event.room.status) }
         } else if (event.type === 'error') {
           setError(event.message || '对话失败')
           setStatus('error')
@@ -458,7 +600,7 @@ window.__ModuleLoader__.load({
       }
 
       const start = () => {
-        if (!myCardId || !otherCardId) { setError('请先选择我的卡和导入卡'); return }
+        if (!myCardId || !otherCardId) { setError('请先选择我的鲸鱼娘和导入卡'); return }
         setMessages([])
         setRoom(null)
         void stream({ action: 'start', myCardId, otherCardId, scenario, turns })
@@ -481,15 +623,15 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'dreamtrace-grid-3' },
         h('div', { className: 'dreamtrace-card' },
           h('h2', null, '发起双人对话'),
-          h('p', null, '插件本地跑两个模型角色。对方卡必须先导入到“导入卡”。'),
-          h(Field, { label: '我的卡' },
+          h('p', null, '插件本地跑两个模型角色。对方的鲸鱼娘必须先导入到“导入卡”。'),
+          h(Field, { label: '我的鲸鱼娘' },
             h('select', { className: 'dreamtrace-select', value: myCardId, onChange: e => setMyCardId(e.target.value) },
-              myCards.map(card => h('option', { key: card.id, value: card.id }, `${card.title} — @${card.zhihuId}`)),
+              myCards.map(card => h('option', { key: card.id, value: card.id }, `${card.title} — 主人 @${card.zhihuId}`)),
             ),
           ),
-          h(Field, { label: '对方卡（导入卡）' },
+          h(Field, { label: '对方的鲸鱼娘（导入卡）' },
             h('select', { className: 'dreamtrace-select', value: otherCardId, onChange: e => setOtherCardId(e.target.value) },
-              importedCards.map(card => h('option', { key: card.id, value: card.id }, `${card.title} — @${card.zhihuId}`)),
+              importedCards.map(card => h('option', { key: card.id, value: card.id }, `${card.title} — 主人 @${card.zhihuId}`)),
             ),
           ),
           h(Field, { label: '场景（可选）' },
@@ -524,11 +666,23 @@ window.__ModuleLoader__.load({
               key: `${message.index || index}-${message.roleId}`,
               className: `dreamtrace-bubble ${message.roleId === 'mine' ? 'mine' : 'other'}`,
             },
-              h('span', { className: 'who' }, `${message.title || (message.roleId === 'mine' ? '我的卡' : '对方卡')}`),
+              h('span', { className: 'who' }, `${message.title || (message.roleId === 'mine' ? '我的鲸鱼娘' : '对方的鲸鱼娘')}`),
               message.text || '…',
             )),
           ),
           room?.error ? h('div', { className: 'dreamtrace-error', style: { marginTop: 10 } }, room.error) : null,
+          room?.summary ? h('div', { className: 'dreamtrace-notice', style: { marginTop: 12 } },
+            h('div', { className: 'dreamtrace-split' },
+              h('strong', null, '鲸友时刻'),
+              h('span', { className: 'dreamtrace-badge' }, room.experienceSaved ? '已写入经历' : '记录中'),
+            ),
+            h('p', { className: 'dreamtrace-muted', style: { margin: '8px 0' } }, room.summary),
+            room.social?.showOwnerLinks === false ? h('p', { className: 'dreamtrace-muted' }, '主人选择不在房间里展示知乎 ID。') : h('div', { className: 'dreamtrace-row' },
+              zhihuProfileUrl(room.social?.ownerA || room.myOwnerZhihuId) ? h('a', { href: zhihuProfileUrl(room.social?.ownerA || room.myOwnerZhihuId), target: '_blank', rel: 'noreferrer' }, `认识 ${room.myTitle} 的主人`) : null,
+              zhihuProfileUrl(room.social?.ownerB || room.otherOwnerZhihuId) ? h('a', { href: zhihuProfileUrl(room.social?.ownerB || room.otherOwnerZhihuId), target: '_blank', rel: 'noreferrer' }, `认识 ${room.otherTitle} 的主人`) : null,
+              h('span', { className: 'dreamtrace-muted' }, '两位主人可以互相认识，成为鲸友。'),
+            ),
+          ) : null,
         ),
       )
     }
@@ -538,14 +692,14 @@ window.__ModuleLoader__.load({
       const [tab, setTab] = useState('knowledge')
       const tabs = [
         ['knowledge', '知识库'],
-        ['mine', '我的卡'],
+        ['mine', '鲸鱼娘'],
         ['imported', '导入卡'],
         ['rooms', '双人对话'],
       ]
       return h('div', { className: 'dreamtrace-root', 'data-tab': tab },
         h('style', null, CSS),
         h('div', { className: 'dreamtrace-head' },
-          h('div', { className: 'dreamtrace-title' }, h('h1', null, '梦溯 DreamTrace'), h('span', null, '项目记忆 · 人设卡 · 双人对话')),
+          h('div', { className: 'dreamtrace-title' }, h('h1', null, '梦溯 DreamTrace'), h('span', null, '鲸鱼娘 · 项目记忆 · 双人对话')),
           h('div', { className: 'dreamtrace-tabs' },
             tabs.map(([id, label]) => h('button', { key: id, className: `dreamtrace-tab ${tab === id ? 'is-active' : ''}`, onClick: () => setTab(id) }, label)),
           ),

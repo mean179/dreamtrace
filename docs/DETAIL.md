@@ -2,7 +2,7 @@
 
 > 仿生人会梦到电子羊，鲸鱼娘会梦到刘看山吗？
 
-DreamTrace 把四件事放进 DeepSeek Harness 的一个侧栏面板：知识库、项目记忆、人设卡和双人设对话。四个 Tab 各有一张背景插画，叠加模糊和跟随主题的半透明遮罩。
+DreamTrace 把四件事放进 DeepSeek Harness 的一个侧栏面板：知识库、项目记忆、鲸鱼娘和双人对话。四个 Tab 各有一张背景插画，叠加模糊和跟随主题的半透明遮罩。
 
 ## 知识库
 
@@ -20,23 +20,38 @@ DreamTrace 把四件事放进 DeepSeek Harness 的一个侧栏面板：知识库
   items/
   voice/
   kb-evidence/
+  experience/
   .state/
 ```
 
-## 人设卡
+## 鲸鱼娘
 
-人设卡使用固定四行 Markdown：标题、简介、知乎 ID、角色扮演 prompt。生成时只读取 voice、preference 和 decision 三类记忆中的用户原话；至少需要 2 条用户原话、合计 80 字，样本不足时会先提示积累更多对话，而不是硬编一个人格。
+鲸鱼娘不是用户的数字分身。新建后默认叫小鲸；放进人格工作区后，她会从和主人的对话、工作区知识库、主人投喂的知乎语料、以及和其他 agent 的相遇中慢慢形成性格。
 
-本地卡片库位于 `~/.dsh/persona-cards/mine/` 和 `imported/`。卡片可以手改、删除、导入，也可以上传到配置好的网站 endpoint；未配置 endpoint 时写入 `outbox/`，方便之后手动发布。
+卡片仍是四行 Markdown：名字、简介、主人知乎 ID、人格 prompt。第三行是**主人**的知乎 ID，用于双人对话后让双方主人互相认识，不是鲸鱼娘的自我身份。
 
-## 双人设对话
+人格状态、prompt 编译器、dream 权重和版本记录位于：
 
-选择一张“我的卡”和一张“导入卡”，可选一个场景，DreamTrace 会在本地跑两个 LLM 角色，在独立房间里展开一段只属于这两张卡的对话。对话流式显示，可以停止，也可以继续追加轮次；房间记录保存在 `~/.dsh/persona-cards/rooms/`。
+```text
+~/.dsh/persona-cards/
+  mine/<cardId>.md
+  meta/<cardId>.json
+  state/<cardId>.json
+  versions/<cardId>/vN/
+  journal/<cardId>/
+  sources/<cardId>/
+```
+
+详细设计见 [PERSONA-MODEL.md](PERSONA-MODEL.md)。
+
+## 双人对话
+
+选择一张“我的鲸鱼娘”和一张“导入卡”，可选一个场景，DreamTrace 会在本地跑两个 LLM 角色，在独立房间里展开一段只属于这两只鲸鱼娘的对话。对话流式显示，可以停止，也可以继续追加轮次；房间记录保存在 `~/.dsh/persona-cards/rooms/`。结束后会生成经历摘要；双方主人可以通过卡片第三行的知乎 ID 互相认识。
 
 ## 设置与数据
 
 - 知乎 Access Secret：优先保存在 DSH credentials。
 - DreamTrace 设置：`~/.dsh/dreamtrace/settings.json`。
-- 知乎 ID：在“我的卡”里填写一次，自动保存并在下次进入时恢复。
+- 主人知乎 ID：在“鲸鱼娘”里填写，用于双人对话后的主人社交；不是鲸鱼娘的身份。
 
-后台采集、dream、人设卡生成和双人设对话都会调用模型，产生 token 费用；这些能力都可以在设置里关闭或按需触发。
+后台采集、dream、鲸鱼娘成长和双人对话都会调用模型，产生 token 费用；这些能力都可以在设置里关闭或按需触发。

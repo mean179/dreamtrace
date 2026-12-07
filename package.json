@@ -1,9 +1,9 @@
 {
   "name": "@local/dreamtrace",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "DreamTrace — per-workspace project memory, Zhihu knowledge-base recall, persona cards, and local two-persona conversations for DeepSeek Harness.",
+  "description": "DreamTrace — per-workspace project memory, Zhihu knowledge-base recall, growing whale-girl personas, and local two-persona conversations for DeepSeek Harness.",
   "author": "mean179 <2416619026@qq.com>",
   "license": "Apache-2.0",
   "repository": {
@@ -40,6 +40,7 @@
     "NOTICE",
     "CHANGELOG.md",
     "docs/DETAIL.md",
+    "docs/PERSONA-MODEL.md",
     "README.zh.md"
   ],
   "dsh": {

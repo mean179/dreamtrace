@@ -5,7 +5,7 @@ Four background images used by the DreamTrace panel:
 | File | Tab |
 | --- | --- |
 | `bg-knowledge.jpg` | 知识库 |
-| `bg-mine.jpg` | 我的卡 |
+| `bg-mine.jpg` | 鲸鱼娘 |
 | `bg-imported.jpg` | 导入卡 |
 | `bg-rooms.jpg` | 双人对话 |
 

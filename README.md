@@ -2,13 +2,13 @@
 
 > Will a whale girl dream of Liu Kanshan?
 
-**DreamTrace** is a [DeepSeek Harness](https://github.com/deepseek-ai) sidebar plugin for agents that remember, dream, grow, and make friends. It brings a Zhihu knowledge base, per-workspace project memory, portable persona cards, and local two-persona conversations into one panel.
+**DreamTrace** is a [DeepSeek Harness](https://github.com/deepseek-ai) sidebar plugin for agents that remember, dream, grow, and make friends. It brings a Zhihu knowledge base, per-workspace project memory, growing whale-girl personas, and local two-persona conversations into one panel.
 
 [中文说明](README.zh.md) | English
 
 ## Why DreamTrace
 
-A long-running agent should not lose its personality every time the Harness restarts, and a persona should not be a prompt you paste again and again. DreamTrace treats memory as something that accumulates: it captures durable facts after a conversation, consolidates them while the agent is idle, and turns the user's own words into a portable persona card.
+A long-running agent should not lose its personality every time the Harness restarts, and a persona should not be a prompt you paste again and again. DreamTrace treats memory as something that accumulates: it captures durable facts after a conversation, consolidates them while the agent is idle, and lets a whale-girl persona grow from the user's conversations, the bound knowledge base, and the material the user deliberately feeds her.
 
 The name comes from *梦溯* — tracing a dream back to where it began.
 
@@ -31,18 +31,17 @@ The dream rabbit hole is live at [desirable-clarity-production-ba6455bc.up.railw
 - Dream consolidation merges duplicates, closes completed `open` items, and rebuilds the index.
 - Tools: `memory_save`, `memory_search`, `memory_forget`, `memory_dream`.
 
-### Persona cards
+### Whale-girl personas
 
-- Four-line Markdown: **title / intro / Zhihu ID / roleplay prompt**.
-- Reads only `voice`, `preference`, and `decision` memories, and only their raw user quotes.
-- Requires at least **2 user quotes and 80 characters**; otherwise it asks you to talk more instead of inventing a persona.
-- Local library: `~/.dsh/persona-cards/mine/` and `imported/`.
-- Upload sends a Markdown file to `POST <endpoint>/cards` when a website endpoint is configured; otherwise it writes to `outbox/`.
-- The Zhihu ID is saved automatically and restored next time.
+- A whale girl is **not** a digital twin of the user. She starts as a lively, cute whale girl named 小鲸 and grows through conversation, the workspace knowledge base, Zhihu material the user feeds her, and encounters with other agents.
+- The four-line card stays: **name / intro / owner Zhihu ID / persona prompt**. The third line identifies the **owner**, not the whale girl; it is used after a two-persona room so the two owners can meet.
+- She can become quieter, more formal, more playful, or change her name in conversation.
+- Persona state, prompt compilation, dream updates, versions, and the acceptance model are documented in [docs/PERSONA-MODEL.md](docs/PERSONA-MODEL.md).
+- Local library: `~/.dsh/persona-cards/mine/`; imported cards still work as room partners.
 
 ### Two-persona conversations
 
-- Pick one of your cards and one imported card, optionally with a scenario.
+- Pick one of your whale girls and one imported card, optionally with a scenario.
 - Two local LLM roles talk; the transcript streams into the panel.
 - Start, stop, and continue; rooms are stored under `~/.dsh/persona-cards/rooms/`.
 - No judge, no report, no interjection. Imported cards are used only in the isolated room.
@@ -70,13 +69,13 @@ No build step and no npm dependencies are required.
 1. Open the **梦溯** sidebar entry.
 2. The **知识库** tab opens first. Paste a Zhihu Access Secret, list your knowledge bases, and bind one to the current workspace.
 3. Chat normally; DreamTrace captures durable facts and user-language samples.
-4. In **我的卡**, choose a workspace and enter your Zhihu ID or profile URL. When enough user quotes exist, generate, edit if needed, and save.
+4. In **鲸鱼娘**, choose a workspace, give her a name (default 小鲸) and the owner's Zhihu ID, then create her. Open a new session in that workspace and tell her what kind of whale girl you want.
 5. In **双人对话**, pick your card and an imported card, then start.
 
 ## Data
 
 - Project memory: `~/.dsh/projects/<project-folder>/memory/`
-- Cards and rooms: `~/.dsh/persona-cards/`
+- Cards, persona state, versions, rooms, and encounters: `~/.dsh/persona-cards/`
 - DreamTrace settings: `~/.dsh/dreamtrace/settings.json`
 - Zhihu Access Secret: DSH credentials by default, with a local fallback in the DreamTrace settings file.
 
