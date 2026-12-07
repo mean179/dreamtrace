@@ -1,17 +1,17 @@
 {
   "meta": {
-    "title": "Echo — 记忆与人设",
-    "description": "按工作区保存的项目记忆、知乎知识库检索、可迁移人设卡，以及本地双人设对话。",
+    "title": "梦溯 DreamTrace — 记忆、人格与梦境",
+    "description": "让 Agent 学会做梦、拥有记忆、成长并结交朋友：按工作区记忆、知乎知识库、人设卡与本地双人设对话。",
     "detail": "docs/DETAIL.md"
   },
   "panel": {
-    "title": "Echo",
-    "subtitle": "项目记忆、人设卡与本地对话"
+    "title": "梦溯 DreamTrace",
+    "subtitle": "给 Agent 一场会成长的梦"
   },
   "tabs": {
+    "knowledge": "知识库",
     "mine": "我的卡",
     "imported": "导入卡",
-    "rooms": "双人对话",
-    "knowledge": "知识库"
+    "rooms": "双人对话"
   }
 }

@@ -77,7 +77,7 @@ function tool(name, description, properties, required, execute) {
 
 async function projectOf(ctx, agent) {
   const project = await projectForAgent(ctx, agent)
-  if (!project) throw new Error('当前会话没有可解析的工作目录，无法使用 Echo 记忆')
+  if (!project) throw new Error('当前会话没有可解析的工作目录，无法使用 DreamTrace 记忆')
   return project
 }
 
@@ -94,9 +94,9 @@ function registerTools(ctx) {
       async (args, exec) => {
         const project = await projectOf(ctx, exec.agent)
         const kb = project.meta?.knowledgeBase
-        if (!kb?.id) return '当前工作区还没有绑定知乎知识库。请到 Echo 侧栏的“知识库”标签绑定。'
+        if (!kb?.id) return '当前工作区还没有绑定知乎知识库。请到梦溯侧栏的“知识库”标签绑定。'
         const secret = await getZhihuSecret(ctx)
-        if (!secret) return '还没有配置知乎 Access Secret。请到 Echo 侧栏的“知识库”标签填写。'
+        if (!secret) return '还没有配置知乎 Access Secret。请到梦溯侧栏的“知识库”标签填写。'
         try {
           const items = await searchKnowledge(secret, kb.id, args.query, Math.max(1, Math.min(10, Number(args.limit) || 6)))
           const text = formatKnowledgeResults(items)
@@ -193,15 +193,15 @@ async function injectBoot(ctx, agent, force = false) {
     const text = await memoryBoot(project, Number(settings.snapshotTokenBudget) || 800)
     if (!text) return
     const message = {
-      id: `echo_${randomUUID()}`,
+      id: `dreamtrace_${randomUUID()}`,
       role: 'user',
       content: [{ type: 'text', text }],
-      source: { kind: 'echo-memory' },
+      source: { kind: 'dreamtrace-memory' },
     }
     agent.inject(message)
     booted.set(sessionId, true)
   } catch (error) {
-    ctx.logger?.warn?.(`[echo] 项目记忆注入失败：${error?.message || error}`)
+    ctx.logger?.warn?.(`[dreamtrace] 项目记忆注入失败：${error?.message || error}`)
   }
 }
 
@@ -222,7 +222,7 @@ async function captureAgent(ctx, agent) {
   try {
     await captureAgentInner(ctx, agent)
   } catch (error) {
-    ctx.logger?.warn?.(`[echo] 自动记忆采集失败：${error?.message || error}`)
+    ctx.logger?.warn?.(`[dreamtrace] 自动记忆采集失败：${error?.message || error}`)
   }
 }
 
@@ -263,7 +263,7 @@ async function captureAgentInner(ctx, agent) {
       droppedUnsupported: extracted.length - supported.length,
     })
   } catch (error) {
-    ctx.logger?.warn?.(`[echo] 自动记忆抽取失败：${error?.message || error}`)
+    ctx.logger?.warn?.(`[dreamtrace] 自动记忆抽取失败：${error?.message || error}`)
   }
 }
 
@@ -336,16 +336,16 @@ async function autoDream(ctx) {
     const result = await withDreamLock(project, async () => {
       return dreamProject(ctx, project, AbortSignal.timeout(180000))
     }).catch(error => {
-      ctx.logger?.warn?.(`[echo] 自动整理失败 ${project.meta?.title || project.canonical}: ${error?.message || error}`)
+      ctx.logger?.warn?.(`[dreamtrace] 自动整理失败 ${project.meta?.title || project.canonical}: ${error?.message || error}`)
       return undefined
     })
     if (result) {
-      ctx.logger?.info?.(`[echo] 自动整理 ${project.meta?.title || project.canonical}: ${JSON.stringify(result)}`)
+      ctx.logger?.info?.(`[dreamtrace] 自动整理 ${project.meta?.title || project.canonical}: ${JSON.stringify(result)}`)
     }
   }
 }
 
-export const name = 'dsh-echo'
+export const name = 'dreamtrace'
 export const inject = ['tools']
 
 export function apply(ctx, _config) {
@@ -353,7 +353,7 @@ export function apply(ctx, _config) {
   ctx.effect(() => () => {
     for (const stop of captureTimers.values()) stop()
     captureTimers.clear()
-  }, 'echo: capture timers')
+  }, 'dreamtrace: capture timers')
 
   ctx.on('agent/created', ({ agent }) => {
     void injectBoot(ctx, agent)
@@ -387,9 +387,9 @@ export function apply(ctx, _config) {
     if (!timer?.interval) return
     const stop = timer.interval(() => {
       void autoDream(ctx).catch(error => {
-        ctx.logger?.warn?.(`[echo] 自动整理调度失败：${error?.message || error}`)
+        ctx.logger?.warn?.(`[dreamtrace] 自动整理调度失败：${error?.message || error}`)
       })
     }, 60 * 60 * 1000)
-    child.effect(() => () => stop(), 'echo: dream interval')
+    child.effect(() => () => stop(), 'dreamtrace: dream interval')
   })
 }
