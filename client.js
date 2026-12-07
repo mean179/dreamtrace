@@ -209,6 +209,14 @@ window.__ModuleLoader__.load({
           setNotice(`已回滚到 v${detail.version - 1}。`)
         } catch (err) { setError(err?.message || String(err)) } finally { setBusy('') }
       }
+      const exportCard = async () => {
+        if (!detail) return
+        setBusy('export'); setError(''); setNotice('')
+        try {
+          const value = await api('export-card', { id: detail.id })
+          setNotice(`已导出到 ${value.path}（${value.bytes} 字节）`)
+        } catch (err) { setError(err?.message || String(err)) } finally { setBusy('') }
+      }
       const syncOwn = async () => {
         if (!detail) return
         setBusy('sync-own'); setError(''); setNotice('')
@@ -330,6 +338,7 @@ window.__ModuleLoader__.load({
                 activeProject ? h('button', { className: 'dreamtrace-btn', disabled: busy === 'apply', onClick: () => apply(false) }, '停用') : null,
                 h('button', { className: 'dreamtrace-btn', onClick: () => setShowPrompt(value => !value) }, showPrompt ? '收起 prompt' : '查看当前 prompt'),
                 detail.version > 1 ? h('button', { className: 'dreamtrace-btn', disabled: busy === 'rollback', onClick: rollback }, busy === 'rollback' ? '回滚中…' : '回滚上一版') : null,
+                h('button', { className: 'dreamtrace-btn', disabled: busy === 'export', onClick: exportCard }, busy === 'export' ? '导出中…' : '导出人设卡'),
               ),
               h('div', { className: 'dreamtrace-row', style: { marginTop: 10 } },
                 h('button', { className: 'dreamtrace-btn', disabled: busy === 'sync-own', onClick: syncOwn }, busy === 'sync-own' ? '同步中…' : '同步主人知乎创作'),

@@ -8,3 +8,5 @@ node_modules/
 .idea/
 .vscode/
 docs/PLAN.md
+
+docs/CARD-FORMAT.md
