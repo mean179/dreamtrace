@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.2 — 2026-12-08
 
 - Two-persona rooms now default to a first meeting: each role knows only the other's name, not their profile; interests and history must emerge through dialogue.
 - Labels the owner's whale girl as “我家的” in room titles, bubbles, and the room history.
