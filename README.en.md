@@ -43,6 +43,7 @@ The dream rabbit hole is live at [desirable-clarity-production-ba6455bc.up.railw
 ### Two-persona conversations
 
 - Pick one of your whale girls and one imported card, optionally with a scenario.
+- This is a first meeting by default: each side knows only the other's name, not their profile; interests and history have to come out in conversation.
 - Two local LLM roles talk; the transcript streams into the panel.
 - Start, stop, and continue; rooms are stored under `~/.dsh/persona-cards/rooms/`.
 - No judge, no report, no interjection. Imported cards are used only in the isolated room.

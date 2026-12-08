@@ -107,6 +107,18 @@ window.__ModuleLoader__.load({
       return `https://www.zhihu.com/people/${encodeURIComponent(value)}`
     }
 
+    function myWhaleTitle(title) {
+      const value = String(title || '小鲸').trim()
+      return value.startsWith('我家的') ? value : `我家的 ${value}`
+    }
+
+    function cardOptionLabel(card, { mine = false } = {}) {
+      const intro = String(card?.intro || '').replace(/\s+/g, ' ').trim()
+      const clipped = intro.length > 32 ? `${intro.slice(0, 31)}…` : intro
+      const title = mine ? myWhaleTitle(card?.title) : (card?.title || '未命名鲸鱼娘')
+      return `${title}${clipped ? ` — ${clipped}` : ''} — 主人 @${card?.zhihuId || '未填写'}`
+    }
+
     function Item(props) {
       return h('div', { className: 'dreamtrace-item' },
         h('div', { className: 'dreamtrace-item-main' },
@@ -628,6 +640,7 @@ window.__ModuleLoader__.load({
           setStatus(value.room.status)
         } catch (err) { setError(err?.message || String(err)) }
       }
+      const otherOwnerUrl = zhihuProfileUrl(room?.social?.ownerB || room?.otherOwnerZhihuId)
 
       return h('div', { className: 'dreamtrace-grid-3' },
         h('div', { className: 'dreamtrace-card' },
@@ -635,12 +648,12 @@ window.__ModuleLoader__.load({
           h('p', null, '插件本地跑两个模型角色。对方的鲸鱼娘必须先导入到“导入卡”。'),
           h(Field, { label: '我的鲸鱼娘' },
             h('select', { className: 'dreamtrace-select', value: myCardId, onChange: e => setMyCardId(e.target.value) },
-              myCards.map(card => h('option', { key: card.id, value: card.id }, `${card.title} — 主人 @${card.zhihuId}`)),
+              myCards.map(card => h('option', { key: card.id, value: card.id }, cardOptionLabel(card, { mine: true }))),
             ),
           ),
           h(Field, { label: '对方的鲸鱼娘（导入卡）' },
             h('select', { className: 'dreamtrace-select', value: otherCardId, onChange: e => setOtherCardId(e.target.value) },
-              importedCards.map(card => h('option', { key: card.id, value: card.id }, `${card.title} — 主人 @${card.zhihuId}`)),
+              importedCards.map(card => h('option', { key: card.id, value: card.id }, cardOptionLabel(card))),
             ),
           ),
           h(Field, { label: '场景（可选）' },
@@ -660,14 +673,14 @@ window.__ModuleLoader__.load({
             rooms.length === 0 ? h('div', { className: 'dreamtrace-empty' }, '还没有对话记录。') : rooms.slice(0, 8).map(item => h('button', {
               key: item.id, className: `dreamtrace-roomrow ${room?.id === item.id ? 'is-active' : ''}`, onClick: () => void openRoom(item.id),
             },
-              h('div', { className: 'dreamtrace-item-title' }, `${item.myTitle} × ${item.otherTitle}`),
+              h('div', { className: 'dreamtrace-item-title' }, `${myWhaleTitle(item.myTitle)} × ${item.otherTitle}`),
               h('div', { className: 'dreamtrace-item-sub' }, `${item.status} · ${item.turnsDone}/${item.turnLimit} 轮`),
             )),
           ),
         ),
         h('div', { className: 'dreamtrace-card', style: { minHeight: 360 } },
           h('div', { className: 'dreamtrace-split' },
-            h('h2', null, room ? `${room.myTitle} × ${room.otherTitle}` : '对话记录'),
+            h('h2', null, room ? `${myWhaleTitle(room.myTitle)} × ${room.otherTitle}` : '对话记录'),
             h('span', { className: 'dreamtrace-badge' }, status || 'idle'),
           ),
           h('div', { className: 'dreamtrace-chat', ref: chatRef },
@@ -675,7 +688,9 @@ window.__ModuleLoader__.load({
               key: `${message.index || index}-${message.roleId}`,
               className: `dreamtrace-bubble ${message.roleId === 'mine' ? 'mine' : 'other'}`,
             },
-              h('span', { className: 'who' }, `${message.title || (message.roleId === 'mine' ? '我的鲸鱼娘' : '对方的鲸鱼娘')}`),
+              h('span', { className: 'who' }, message.roleId === 'mine'
+                ? myWhaleTitle(message.title || '我的鲸鱼娘')
+                : (message.title || '对方的鲸鱼娘')),
               message.text || '…',
             )),
           ),
@@ -687,9 +702,10 @@ window.__ModuleLoader__.load({
             ),
             h('p', { className: 'dreamtrace-muted', style: { margin: '8px 0' } }, room.summary),
             room.social?.showOwnerLinks === false ? h('p', { className: 'dreamtrace-muted' }, '主人选择不在房间里展示知乎 ID。') : h('div', { className: 'dreamtrace-row' },
-              zhihuProfileUrl(room.social?.ownerA || room.myOwnerZhihuId) ? h('a', { href: zhihuProfileUrl(room.social?.ownerA || room.myOwnerZhihuId), target: '_blank', rel: 'noreferrer' }, `认识 ${room.myTitle} 的主人`) : null,
-              zhihuProfileUrl(room.social?.ownerB || room.otherOwnerZhihuId) ? h('a', { href: zhihuProfileUrl(room.social?.ownerB || room.otherOwnerZhihuId), target: '_blank', rel: 'noreferrer' }, `认识 ${room.otherTitle} 的主人`) : null,
-              h('span', { className: 'dreamtrace-muted' }, '两位主人可以互相认识，成为鲸友。'),
+              otherOwnerUrl
+                ? h('a', { href: otherOwnerUrl, target: '_blank', rel: 'noreferrer' }, `认识对方「${room.otherTitle || '鲸鱼娘'}」的主人`)
+                : h('span', { className: 'dreamtrace-muted' }, '对方还没有填写主人知乎 ID。'),
+              otherOwnerUrl ? h('span', { className: 'dreamtrace-muted' }, '去认识对方的主人，成为鲸友。') : null,
             ),
           ) : null,
         ),

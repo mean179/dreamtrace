@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Two-persona rooms now default to a first meeting: each role knows only the other's name, not their profile; interests and history must emerge through dialogue.
+- Labels the owner's whale girl as “我家的” in room titles, bubbles, and the room history.
+- Shows only the other owner's Zhihu profile link in “鲸友时刻”; the owner's own link is no longer repeated.
+
 ## 0.3.1 — 2026-12-08
 
 - Adds `zhihu_search` so agents can search public Zhihu questions, answers, and articles in conversation through the open-platform API, without scraping web pages.
