@@ -1,6 +1,6 @@
 {
   "name": "@local/dreamtrace",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "type": "module",
   "description": "DreamTrace — per-workspace project memory, Zhihu knowledge-base recall, growing whale-girl personas, and local two-persona conversations for DeepSeek Harness.",

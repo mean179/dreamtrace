@@ -20,6 +20,7 @@ The dream rabbit hole is live at [desirable-clarity-production-ba6455bc.up.railw
 
 - Bind one Zhihu Zhida knowledge base to each workspace.
 - `kb_search` searches only the bound base and returns source links.
+- `zhihu_search` queries public Zhihu questions, answers, and articles directly through the open-platform API, returning excerpts, selected comments, and source links. It does not scrape web pages or need a browser.
 - Raw evidence is written to `kb-evidence/` so a later summary can cite it.
 - The Knowledge base tab is the first tab in the panel.
 

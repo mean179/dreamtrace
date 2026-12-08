@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1 — 2026-12-08
+
+- Adds `zhihu_search` so agents can search public Zhihu questions, answers, and articles in conversation through the open-platform API, without scraping web pages.
+- Keeps `ContentText`, author, vote/comment counts, and selected `CommentInfoList` entries when syncing Zhihu material; domain briefs are no longer title-only.
+- Routes the persona prompt between `kb_search` (bound knowledge base) and `zhihu_search` (public Zhihu discussion).
+
 ## 0.3.0 — 2026-12-07
 
 - Replaces the “digital twin” persona model with **growing whale-girl personas**. The card is now an original character, not a copy of the user.

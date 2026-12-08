@@ -371,6 +371,7 @@ agent.ctx.systemPrompt.section({
 - `GET /api/v1/content/zhihu_search`
 - `GET /api/v1/content/hot_list`
 - `GET /api/v1/content/global_search`
+- `zhihu_search` 工具：会话中直接搜索站内公开内容，保留 `ContentText` 摘要与 `CommentInfoList` 精选讨论；不抓网页。
 - 用途：围绕用户描述的领域聚一个 `domainBrief`，提供知识/话题/兴趣素材；不抄单个作者语气。
 
 ### 11.4 同步策略

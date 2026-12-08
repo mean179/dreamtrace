@@ -230,14 +230,14 @@ window.__ModuleLoader__.load({
       }
       const syncDomain = async () => {
         if (!detail) return
-        if (!domainQuery.trim()) { setError('先写一个领域/关键词，例如“天文”“写作”'); return }
+        if (!domainQuery.trim()) { setError('先写一个想搜的领域/关键词，例如“天文”“写作”'); return }
         setBusy('sync-domain'); setError(''); setNotice('')
         try {
           const value = await api('sync-zhihu', { id: detail.id, mode: 'domain', query: domainQuery.trim() })
           const fresh = await api('get-persona', { id: detail.id })
           setDetail(fresh.persona)
           await reload()
-          setNotice(`已聚合「${value.query}」的 ${value.count} 条素材。点“让她成长”把素材纳入人格。`)
+          setNotice(`已聚合「${value.query}」的 ${value.count} 条知乎素材（摘要与精选讨论）。点“让她成长”把素材纳入人格。`)
         } catch (err) { setError(err?.message || String(err)) } finally { setBusy('') }
       }
       const save = async () => {
@@ -342,8 +342,8 @@ window.__ModuleLoader__.load({
               ),
               h('div', { className: 'dreamtrace-row', style: { marginTop: 10 } },
                 h('button', { className: 'dreamtrace-btn', disabled: busy === 'sync-own', onClick: syncOwn }, busy === 'sync-own' ? '同步中…' : '同步主人知乎创作'),
-                h('input', { className: 'dreamtrace-input', style: { maxWidth: 220 }, value: domainQuery, onChange: e => setDomainQuery(e.target.value), placeholder: '领域素材关键词' }),
-                h('button', { className: 'dreamtrace-btn', disabled: busy === 'sync-domain' || !domainQuery.trim(), onClick: syncDomain }, busy === 'sync-domain' ? '聚合中…' : '聚合领域素材'),
+                h('input', { className: 'dreamtrace-input', style: { maxWidth: 220 }, value: domainQuery, onChange: e => setDomainQuery(e.target.value), placeholder: '按领域搜知乎' }),
+                h('button', { className: 'dreamtrace-btn', disabled: busy === 'sync-domain' || !domainQuery.trim(), onClick: syncDomain }, busy === 'sync-domain' ? '搜知乎中…' : '搜知乎并聚合'),
               ),
               h('div', { className: 'dreamtrace-row', style: { marginTop: 10 } },
                 h('label', { className: 'dreamtrace-muted', style: { display: 'flex', gap: 5, alignItems: 'center' } },
