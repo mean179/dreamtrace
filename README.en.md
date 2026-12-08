@@ -44,6 +44,7 @@ The dream rabbit hole is live at [desirable-clarity-production-ba6455bc.up.railw
 
 - Pick one of your whale girls and one imported card, optionally with a scenario.
 - This is a first meeting by default: each side knows only the other's name, not their profile; interests and history have to come out in conversation.
+- If the other card changes, use “更换对方卡片” in the room: the old card stays on disk, future turns use the new card, and the room summary is recomputed only after new turns.
 - Two local LLM roles talk; the transcript streams into the panel.
 - Start, stop, and continue; rooms are stored under `~/.dsh/persona-cards/rooms/`.
 - No judge, no report, no interjection. Imported cards are used only in the isolated room.

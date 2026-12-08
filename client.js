@@ -543,6 +543,9 @@ window.__ModuleLoader__.load({
       const [room, setRoom] = useState(null)
       const [streaming, setStreaming] = useState(false)
       const [status, setStatus] = useState('')
+      const [showReplace, setShowReplace] = useState(false)
+      const [replaceCardId, setReplaceCardId] = useState('')
+      const [replacing, setReplacing] = useState(false)
       const abortRef = useRef(null)
       const chatRef = useRef(null)
       const rooms = data?.rooms || []
@@ -551,6 +554,15 @@ window.__ModuleLoader__.load({
         if (!otherCardId && importedCards[0]) setOtherCardId(importedCards[0].id)
       }, [myCards, importedCards, myCardId, otherCardId])
       useEffect(() => { if (chatRef.current) chatRef.current.scrollTop = chatRef.current.scrollHeight }, [messages])
+      useEffect(() => { setShowReplace(false) }, [room?.id])
+      useEffect(() => {
+        if (!room) { setReplaceCardId(''); return }
+        setReplaceCardId(current => {
+          if (current && importedCards.some(card => card.id === current)) return current
+          if (importedCards.some(card => card.id === room.otherCardId)) return room.otherCardId
+          return importedCards[0]?.id || ''
+        })
+      }, [room?.id, room?.otherCardId, importedCards])
 
       const applyEvent = event => {
         if (event.type === 'room') {
@@ -640,6 +652,32 @@ window.__ModuleLoader__.load({
           setStatus(value.room.status)
         } catch (err) { setError(err?.message || String(err)) }
       }
+      const replaceCard = async () => {
+        if (!room || !replaceCardId || replacing || streaming || room.status === 'running') return
+        const card = importedCards.find(item => item.id === replaceCardId)
+        if (!card) { setError('找不到这张导入卡'); return }
+        const oldOwner = room.otherOwnerZhihuId || ''
+        const ownerChanged = zhihuProfileUrl(oldOwner) !== zhihuProfileUrl(card.zhihuId)
+        const lines = [
+          `把对方卡片从「${room.otherTitle}」换成「${card.title}」？`,
+          '',
+          '只影响后续发言。已有消息不重写，旧卡仍保留在本地。',
+          '鲸友时刻不会立即重算；继续对话后才会更新。',
+        ]
+        if (ownerChanged) {
+          lines.push('', '注意：对方主人的知乎 ID 变了。', `${oldOwner || '未填写'} → ${card.zhihuId || '未填写'}`, '鲸友时刻里的主人链接会立即更新。')
+        }
+        if (!window.confirm(lines.join('\n'))) return
+        setReplacing(true); setError(''); setNotice('')
+        try {
+          const value = await api('replace-room-card', { roomId: room.id, cardId: replaceCardId })
+          setRoom(value.room)
+          setStatus(value.room.status)
+          setShowReplace(false)
+          await reload()
+          setNotice(`已更换对方卡片${value.ownerChanged ? '，对方知乎 ID 已更新' : ''}。继续对话后鲸友时刻会重算。`)
+        } catch (err) { setError(err?.message || String(err)) } finally { setReplacing(false) }
+      }
       const otherOwnerUrl = zhihuProfileUrl(room?.social?.ownerB || room?.otherOwnerZhihuId)
 
       return h('div', { className: 'dreamtrace-grid-3' },
@@ -683,6 +721,26 @@ window.__ModuleLoader__.load({
             h('h2', null, room ? `${myWhaleTitle(room.myTitle)} × ${room.otherTitle}` : '对话记录'),
             h('span', { className: 'dreamtrace-badge' }, status || 'idle'),
           ),
+          room ? h('div', { className: 'dreamtrace-row', style: { marginBottom: 10 } },
+            h('button', {
+              className: 'dreamtrace-btn',
+              disabled: streaming || room.status === 'running' || importedCards.length === 0,
+              onClick: () => setShowReplace(value => !value),
+            }, showReplace ? '收起更换' : '更换对方卡片'),
+            h('span', { className: 'dreamtrace-muted' }, `当前：${room.otherTitle}`),
+          ) : null,
+          showReplace && room ? h('div', { className: 'dreamtrace-row', style: { marginBottom: 10 } },
+            importedCards.length === 0
+              ? h('span', { className: 'dreamtrace-muted' }, '还没有其他导入卡。')
+              : h('select', { className: 'dreamtrace-select', value: replaceCardId, onChange: e => setReplaceCardId(e.target.value) },
+                importedCards.map(card => h('option', { key: card.id, value: card.id }, cardOptionLabel(card))),
+              ),
+            h('button', {
+              className: 'dreamtrace-btn primary',
+              disabled: replacing || streaming || room.status === 'running' || !replaceCardId || replaceCardId === room.otherCardId,
+              onClick: replaceCard,
+            }, replacing ? '更换中…' : '确认更换'),
+          ) : null,
           h('div', { className: 'dreamtrace-chat', ref: chatRef },
             messages.length === 0 ? h('div', { className: 'dreamtrace-empty' }, '开始后这里会流式显示两个角色的对话。') : messages.map((message, index) => h('div', {
               key: `${message.index || index}-${message.roleId}`,
@@ -698,9 +756,14 @@ window.__ModuleLoader__.load({
           room?.summary ? h('div', { className: 'dreamtrace-notice', style: { marginTop: 12 } },
             h('div', { className: 'dreamtrace-split' },
               h('strong', null, '鲸友时刻'),
-              h('span', { className: 'dreamtrace-badge' }, room.experienceSaved ? '已写入经历' : '记录中'),
+              h('span', { className: 'dreamtrace-badge' }, room.experienceSaved
+                ? (Number(room.summaryVersion) > 1 ? `已更新 v${room.summaryVersion}` : '已写入经历')
+                : '记录中'),
             ),
             h('p', { className: 'dreamtrace-muted', style: { margin: '8px 0' } }, room.summary),
+            room.otherCardUpdatedAt && (!room.summaryUpdatedAt || String(room.otherCardUpdatedAt) > String(room.summaryUpdatedAt))
+              ? h('p', { className: 'dreamtrace-muted' }, '对方卡片已更换；继续对话后鲸友时刻会重算。')
+              : null,
             room.social?.showOwnerLinks === false ? h('p', { className: 'dreamtrace-muted' }, '主人选择不在房间里展示知乎 ID。') : h('div', { className: 'dreamtrace-row' },
               otherOwnerUrl
                 ? h('a', { href: otherOwnerUrl, target: '_blank', rel: 'noreferrer' }, `认识对方「${room.otherTitle || '鲸鱼娘'}」的主人`)

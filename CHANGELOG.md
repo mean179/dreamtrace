@@ -5,6 +5,9 @@
 - Two-persona rooms now default to a first meeting: each role knows only the other's name, not their profile; interests and history must emerge through dialogue.
 - Labels the owner's whale girl as “我家的” in room titles, bubbles, and the room history.
 - Shows only the other owner's Zhihu profile link in “鲸友时刻”; the owner's own link is no longer repeated.
+- Adds a room-level “更换对方卡片” action: the old card stays on disk and only future turns use the new card.
+- Warns when the other owner's Zhihu ID changes; the “鲸友时刻” link updates immediately.
+- Recomputes and overwrites the same room's experience summary after new turns; card-only replacement does not trigger a recompute. Keeps previous summaries in `summaryHistory`.
 
 ## 0.3.1 — 2026-12-08
 
